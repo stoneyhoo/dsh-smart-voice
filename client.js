@@ -1052,6 +1052,7 @@
         // ---------- streaming ----------
         var sse = null
         var lastSseAt = Date.now()
+        var lastDataAt = Date.now()
         var sseWatch = null
         var sentenceBuffer = ''
         var currentAssistant = null
@@ -1119,6 +1120,7 @@
           if (sse && sse.readyState !== 2) return
           sse = new EventSource(api('stream'))
           lastSseAt = Date.now()
+          lastDataAt = Date.now()
           setConn('connecting')
           report('sse/open', { at: Date.now() })
           sse.onopen = function () { lastSseAt = Date.now(); setConn('ok') }
@@ -1129,9 +1131,12 @@
             sseWatch = setInterval(function () {
               if (state.disposed) { clearInterval(sseWatch); sseWatch = null; return }
               var gap = Date.now() - lastSseAt
+              var dataGap = Date.now() - lastDataAt
               var closed = !sse || sse.readyState === 2
-              if (!closed && gap < 45000) return
-              report(closed ? 'sse/dead' : 'sse/stale', { readyState: sse ? sse.readyState : -1, gap: gap })
+              // 只收到 ping 不代表这条流还通：半开的连接能收心跳却收不到 delta，
+              // 所以除了「多久没消息」还要看「多久没有业务消息」，二者任一超时都重连。
+              if (!closed && gap < 45000 && dataGap < 180000) return
+              report(closed ? 'sse/dead' : 'sse/stale', { readyState: sse ? sse.readyState : -1, gap: gap, dataGap: dataGap })
               setConn(closed ? 'dead' : 'retry', Math.round(gap / 1000) + ' 秒没有消息')
               if (sse) { try { sse.close() } catch (error) { /* ignore */ } }
               sse = null
@@ -1143,6 +1148,7 @@
             lastSseAt = Date.now()
             var data
             try { data = JSON.parse(event.data) } catch (error) { return }
+            if (data.type === 'delta' || data.type === 'report' || data.type === 'hello') lastDataAt = Date.now()
             if (data.type === 'delta') {
               deltaSeen += 1
               // Right after a send, the first delta belongs to this turn. Adopting it
@@ -2153,9 +2159,14 @@
         // A hidden window throttles timers, so wake the stream when the page returns.
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState !== 'visible') return
-          if (sse && sse.readyState !== 2) return
+          if (state.disposed) return
+          // 面板回到前台时一律重建连接：半开时 readyState 仍是 1，旧写法会直接 return，
+          // 于是那条已经收不到 delta 的连接永远换不掉。
+          report('sse/wake', { readyState: sse ? sse.readyState : -1 })
+          if (sse) { try { sse.close() } catch (error) { /* ignore */ } }
           sse = null
-          report('sse/wake', {})
+          lastSseAt = Date.now()
+          lastDataAt = Date.now()
           connect()
         })
         try {
