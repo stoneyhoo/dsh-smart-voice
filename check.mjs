@@ -1,9 +1,10 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const logPath = path.join(here, 'client.log')
+// client.log 写在 DATA_DIR（~/.dsh/plugin-data/dsh-smart-voice），不再在包目录里。
+const dataDir = process.env.VOICE_ASSISTANT_DATA ?? path.join(os.homedir(), '.dsh', 'plugin-data', 'dsh-smart-voice')
+const logPath = path.join(dataDir, 'client.log')
 
 if (!fs.existsSync(logPath)) {
   console.log('客户端从未上报：面板没有挂载。')
