@@ -3,7 +3,8 @@
 DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + 语音下令执行工具。
 
 - 识别：复用 DSH 已有的本地 SenseVoice（`speechController.transcribe`），不上传音频。
-- 合成：Edge 神经语音（`zh-CN-XiaoxiaoNeural`），失败自动回落 Windows SAPI 慧慧。
+- 当前版本：**v0.2.1**（见 `package.json`）。
+- 合成：优先官方 DeepSeek TTS（stella / tide，需 DSH 账号或 API Key）；额度不足或不可用时降级 Edge 神经语音（stella→晓晓、tide→云希，见文末降级映射）；最后回落 Windows SAPI 慧慧。
 - 大脑：就是你正在用的 DSH 会话——语音提问会作为用户消息进入最近有活动的会话，回答按句子边生成边朗读。
 - 打断：你一开口，正在播放的播报立刻停下。
 
@@ -564,7 +565,7 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 - 新增 `TTS_PROVIDERS.deepseek`：通过官方服务 `ctx.textToSpeech` 的 `snapshot()` / `resolve({text,voice})` / `synthesize(spec, signal)` 拿到 16 位单声道 PCM，经 `pcmToWav()` 加 WAV 头返回（content-type `audio/wav`，`x-voice-engine: deepseek`）。
 - `ttsOrder()` 默认改成 `deepseek,edgeWorker,edgeCli,sapi`；非官方音色时 deepseek 秒返回 null，不影响原链路。
 - `/voice/health` 新增 `tts.officialVoices`；客户端挂载时 `loadOfficialVoices()` 拉取并追加「官方·stella / 官方·tide」按钮。只有官方 read-aloud bundle 已启用且 DeepSeek 账号/API Key 就绪时才出现。
-- 官方 TTS 服务仅在 `@deepseek-ai/dsh-read-aloud-bundle` 安装启用后才存在（当前 installed=false → 自动退回 Edge）。
+- 官方 TTS 服务仅在 `@deepseek-ai/dsh-read-aloud-bundle` 安装启用后才存在；未安装或额度不足时自动走下面的 Edge 降级映射，不影响使用。
 
 ### 2. 点音色即试听
 - 新增 `previewVoice(voice)`：设置里点任意音色（含官方）立刻合成并播放「你好，我是语音助手，这是音色试听。」，走 `/voice/tts`，单独一个 AudioBufferSource，不打断播报队列。
