@@ -1031,6 +1031,17 @@ export function apply(ctx) {
         return
       }
 
+      if (route === 'terms' && method === 'GET') {
+        // 本机私有的读音纠错表，放在 plugin-data 里（不进仓库、不随包发布）。
+        let terms = []
+        try {
+          const row = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'terms.json'), 'utf8'))
+          if (Array.isArray(row)) terms = row.filter((t) => Array.isArray(t) && t.length >= 2).map((t) => [String(t[0]), String(t[1]), typeof t[2] === 'string' ? t[2] : 'gi'])
+        } catch (error) { /* 没有本机纠错表 */ }
+        sendJson(res, 200, { terms })
+        return
+      }
+
       if (route === 'diagnostics' && method === 'GET') {
         const profile = readVoiceprintProfile()
         sendJson(res, 200, {

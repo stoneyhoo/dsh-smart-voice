@@ -1585,6 +1585,18 @@
         // 识别器对专有名词/生造词很弱。纠错表由用户在设置里自己填（每行「错词=正词」），
         // 存在 localStorage；默认是空的，不内置任何人的项目名。
         var TERM_FIXES = []
+        var HOST_TERMS = []
+
+        function loadHostTerms() {
+          fetchWithTimeout(api('terms'), {}, 8000).then(function (r) { return r.json() }).then(function (data) {
+            var rows = (data && data.terms) || []
+            var out = []
+            for (var i = 0; i < rows.length; i += 1) {
+              try { out.push([new RegExp(rows[i][0], rows[i][2] || 'gi'), String(rows[i][1])]) } catch (error) { /* skip bad rule */ }
+            }
+            HOST_TERMS = out
+          }).catch(function () { /* 本机纠错表可选 */ })
+        }
 
         function parseTermLines(raw) {
           var out = []
@@ -1607,6 +1619,7 @@
 
         function applyTermFixes(text) {
           var out = String(text || '')
+          for (var i = 0; i < HOST_TERMS.length; i += 1) out = out.replace(HOST_TERMS[i][0], HOST_TERMS[i][1])
           for (var i = 0; i < TERM_FIXES.length; i += 1) {
             var from = TERM_FIXES[i][0]
             if (!from) continue
@@ -2136,6 +2149,7 @@
         void loadVoiceprint()
         void loadOfficialVoices()
         loadTermFixes()
+        loadHostTerms()
         // A hidden window throttles timers, so wake the stream when the page returns.
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState !== 'visible') return

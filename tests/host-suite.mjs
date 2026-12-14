@@ -126,6 +126,9 @@ let lb3 = await post('/voice/label', {})
 check('label empty 400', lb3.status === 400, JSON.stringify(lb3.value))
 
 // 自检：宿主把合成顺序、缓存、声纹状态一次报出来
+const tm = await fetch(base + '/voice/terms').then((rr) => rr.json())
+check('terms endpoint returns an array', Array.isArray(tm.terms), JSON.stringify(tm).slice(0, 80))
+
 const dx = await fetch(base + '/voice/diagnostics').then((rr) => rr.json())
 check('diagnostics reports host state', Array.isArray(dx.ttsOrder) && dx.ttsOrder.length > 0 && dx.voiceprint && typeof dx.voiceprint.threshold === 'number', JSON.stringify(dx).slice(0, 160))
 
