@@ -15,7 +15,7 @@ DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + �
 
 内置 node：`<DSH 内置 node>`
 
-脚本做三件事：给 `~/.dsh/profiles/desktop/package.json` 加 `link:` 依赖、把 `dsh-smart-voice` 加进 `dsh.profile.bundles`（改前自动备份）、跑 `pnpm install`。**之后需要完全退出并重开 DeepSeek Harness**。
+脚本做四件事：给 `~/.dsh/profiles/desktop/package.json` 加 `link:` 依赖、把 `dsh-smart-voice` 加进 `dsh.profile.bundles`（改前自动备份）、**自检 Python 依赖（edge_tts / sherpa_onnx / numpy，缺什么用 pip 自动装）**、跑 `pnpm install`。**之后需要完全退出并重开 DeepSeek Harness**。
 
 卸载：
 
