@@ -1,0 +1,13 @@
+# 运行产物（含个人会话标题/ID，绝不能提交）
+client.log
+session-debug.json
+streams.json
+host-events.json
+host-boot.json
+profile-watch.log
+probe.js
+probe-tts.mjs
+tts-latency-probe.py
+node_modules/
+.env
+*.bak

@@ -1,0 +1,4 @@
+# dsh-smart-voice：把 host 插件插进 profile 根条目列表
+- insert:
+    - id: voice-assistant
+      name: dsh-smart-voice

@@ -1,0 +1,36 @@
+{
+  "name": "dsh-smart-voice",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "DSH 语音助手：免唤醒连续语音对话、任务实时播报、语音下令执行工具",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "tts_worker.py",
+    "voiceprint_worker.py",
+    "models/campplus.onnx"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [],
+      "immediately": true
+    }
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/host-suite.mjs"
+  }
+}
