@@ -170,7 +170,7 @@ check('sse pings as data', pingChunks.join('').includes('"type":"ping"'), pingCh
 const fs = await import('node:fs')
 const os = await import('node:os')
 const pathMod = await import('node:path')
-const dataDir = process.env.VOICE_ASSISTANT_DATA || pathMod.join(os.homedir(), '.dsh', 'plugin-data', 'dsh-voice-assistant')
+const dataDir = process.env.VOICE_ASSISTANT_DATA || pathMod.join(os.homedir(), '.dsh', 'plugin-data', 'dsh-smart-voice')
 const minePath = pathMod.join(dataDir, 'voiceprint', 'samples', 'sample-1.wav')
 const mineB64 = fs.existsSync(minePath) ? fs.readFileSync(minePath).toString('base64') : null
 const otherPath = process.env.VOICE_ASSISTANT_OTHER_SAMPLE || ''

@@ -4,7 +4,7 @@ import sherpa_onnx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.path.join(HERE, 'models', 'campplus.onnx')
-DATA_DIR = os.environ.get('VOICE_ASSISTANT_DATA') or os.path.join(os.path.expanduser('~'), '.dsh', 'plugin-data', 'dsh-voice-assistant')
+DATA_DIR = os.environ.get('VOICE_ASSISTANT_DATA') or os.path.join(os.path.expanduser('~'), '.dsh', 'plugin-data', 'dsh-smart-voice')
 PROFILE = os.path.join(DATA_DIR, 'voiceprint', 'profile.json')
 
 def log(message):

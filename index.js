@@ -20,7 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 // (node_modules/.git excluded only). Logs, debug snapshots and voiceprint data
 // written here would change that hash on every write, so an approved plugin can
 // never stay approved. Keep every writable artifact outside the package instead.
-const DATA_DIR = process.env.VOICE_ASSISTANT_DATA ?? path.join(os.homedir(), '.dsh', 'plugin-data', 'dsh-voice-assistant')
+const DATA_DIR = process.env.VOICE_ASSISTANT_DATA ?? path.join(os.homedir(), '.dsh', 'plugin-data', 'dsh-smart-voice')
 fs.mkdirSync(DATA_DIR, { recursive: true })
 const CLIENT_LOG = path.join(DATA_DIR, 'client.log')
 const VOICEPRINT_DIR = path.join(DATA_DIR, 'voiceprint')
