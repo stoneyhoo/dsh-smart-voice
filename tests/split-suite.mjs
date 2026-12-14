@@ -71,5 +71,12 @@ check('applies second rule too', termApi.applyTermFixes('这里有个错字') ==
 termApi.setTerms(termApi.parseTermLines(''))
 check('no rules leaves text alone', termApi.applyTermFixes('帮我看看今天的任务') === '帮我看看今天的任务')
 
+
+const idxSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.js'), 'utf8')
+const seg = idxSrc.slice(idxSrc.indexOf('const OFFICIAL_TO_EDGE'), idxSrc.indexOf('function ttsOrder'))
+const ev = new Function(seg + '\nreturn { edgeVoice: edgeVoice, OFFICIAL_TO_EDGE: OFFICIAL_TO_EDGE }')()
+check('official voice stella falls back to Xiaoxiao', ev.edgeVoice('stella') === 'zh-CN-XiaoxiaoNeural')
+check('official voice tide falls back to Yunxi', ev.edgeVoice('tide') === 'zh-CN-YunxiNeural')
+check('normal edge voice unchanged', ev.edgeVoice('zh-CN-XiaoyiNeural') === 'zh-CN-XiaoyiNeural')
 console.log(`SUMMARY pass=${pass} fail=${fail}`)
 process.exit(fail === 0 ? 0 : 1)

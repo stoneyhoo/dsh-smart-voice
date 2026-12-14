@@ -234,6 +234,11 @@ function officialVoices() {
   } catch (error) { return [] }
 }
 
+// 官方音色（stella/tide）只有 DeepSeek TTS 认识；额度不足降级到 Edge 时，
+// edge-tts 不认这两个名字会直接失败，于是一路掉到 SAPI 慧慧。降级前先映射到中文神经音色。
+const OFFICIAL_TO_EDGE = { stella: 'zh-CN-XiaoxiaoNeural', tide: 'zh-CN-YunxiNeural' }
+function edgeVoice(voice) { return OFFICIAL_TO_EDGE[voice] || voice }
+
 const TTS_PROVIDERS = {
   deepseek: async (text, voice) => {
     const tts = officialTts()
@@ -257,12 +262,12 @@ const TTS_PROVIDERS = {
     } catch (error) { note('tts/deepseek-failed', String(error)); return null }
   },
   edgeWorker: async (text, voice, rate) => {
-    const row = await ttsViaWorker(text, voice, rate)
+    const row = await ttsViaWorker(text, edgeVoice(voice), rate)
     if (!row || !row.audio) { if (row && row.error) note('tts/worker-failed', String(row.error)); return null }
     return { audio: Buffer.from(row.audio, 'base64'), contentType: 'audio/mpeg', engine: 'edge' }
   },
   edgeCli: async (text, voice, rate) => {
-    try { return await synthesizeEdge(text, voice, rate) } catch (error) { note('tts/edge-failed', String(error)); return null }
+    try { return await synthesizeEdge(text, edgeVoice(voice), rate) } catch (error) { note('tts/edge-failed', String(error)); return null }
   },
   sapi: async (text) => {
     try { return await synthesizeSapi(text) } catch (error) { note('tts/sapi-failed', String(error)); return null }

@@ -577,3 +577,10 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 - `DATA_DIR` 现为 `~/.dsh/plugin-data/dsh-smart-voice`（不再在插件目录内），`voiceprint_worker.py` 仍按旧路径读 → `not-enrolled`。已改为读 `VOICE_ASSISTANT_DATA` 或同款 plugin-data 路径；`tests/host-suite.mjs` 的 sample 路径同步更新。
 
 回归：host-suite **31/31**；浏览器测试台 **32/32**（新增 `voice switch plays a preview`、`collapse button hides the panel`）。
+## 官方音色额度不足的降级映射（已加）
+
+官方音色 stella/tide 只有 DeepSeek TTS 认识；额度不足时 `deepseek` provider 抛错返回 null，降级到 Edge 时 edge-tts 不认这两个名字也会失败，于是一路掉到 Windows SAPI 慧慧（Microsoft Huihui），音质断崖。
+
+修法：`index.js` 加 `OFFICIAL_TO_EDGE = { stella: 'zh-CN-XiaoxiaoNeural', tide: 'zh-CN-YunxiNeural' }` 和 `edgeVoice(voice)`；`edgeWorker` / `edgeCli` 在调用 edge-tts 前先 `edgeVoice(voice)` 映射。所以额度不足时：stella → 晓晓、tide → 云希，仍是神经语音，不再掉到慧慧。sapi 仍是最后兜底（Windows 系统默认音色）。
+
+回归：split-suite 23/23（新增三条：stella→晓晓、tide→云希、普通音色不变）；host-suite 31/31。要重启 DSH 生效。
