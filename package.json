@@ -1,6 +1,6 @@
 {
   "name": "dsh-smart-voice",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "DSH 语音助手：免唤醒连续语音对话、任务实时播报、语音下令执行工具",
   "main": "index.js",
@@ -32,5 +32,8 @@
   "license": "MIT",
   "scripts": {
     "test": "node tests/host-suite.mjs"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
   }
 }
