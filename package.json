@@ -17,7 +17,10 @@
     "README.md",
     "tts_worker.py",
     "voiceprint_worker.py",
-    "models/campplus.onnx"
+    "models/campplus.onnx",
+    "install.mjs",
+    "uninstall.mjs",
+    "check.mjs"
   ],
   "dsh": {
     "bundle": {

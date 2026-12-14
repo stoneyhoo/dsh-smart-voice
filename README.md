@@ -11,6 +11,12 @@ DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + �
 
 - 需要 DeepSeek Harness **0.3.0-rc.2 或更高（0.3.x）**：`package.json` 里声明了 `"engines": { "dsh": "^0.3.0-rc.2" }`，DSH 插件管理器按它做版本校验（不满足会拒绝安装/启用）。
 
+## 安装前提（缺一样装了也用不了）
+
+1. **官方「语音输入」Bundle 必须启用**（设置 → 插件 → 语音输入，实验性）：本插件靠它提供的 `speechController.transcribe` 做识别；没启用时 `/voice/asr` 返回 503 `asr-unavailable`，语音输入整条链路不可用。首次还要下载 SenseVoice 模型。
+2. **Python 依赖** `edge_tts` / `sherpa_onnx` / `numpy`：`install.mjs` 会自检并自动 `pip install`；如果是通过插件管理器安装（没跑 install.mjs），需要手动补：`<DSH 内置 python> -m pip install edge-tts sherpa-onnx numpy`。缺 `edge_tts` 时合成退到 Windows SAPI（非 Windows 直接无语音）；缺 `sherpa_onnx` 时声纹校验降级放行（不会拦人）。
+3. **权限**：麦克风（首次会弹授权）。
+
 ## 安装
 
 ```bash

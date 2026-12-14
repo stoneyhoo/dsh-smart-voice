@@ -16,6 +16,8 @@ const LOG_LIMIT = 200
 const REPORT_TEXT_LIMIT = 4000
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
+let PKG_VERSION = '0.0.0'
+try { PKG_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version || PKG_VERSION } catch (error) { /* keep default */ }
 // DS Bot pins a plugin's consent to a content hash of this package directory
 // (node_modules/.git excluded only). Logs, debug snapshots and voiceprint data
 // written here would change that hash on every write, so an approved plugin can
@@ -787,7 +789,7 @@ export function apply(ctx) {
         try { catalog = controller?.catalog?.() ?? null } catch (error) { note('health/catalog-failed', String(error)) }
         sendJson(res, 200, {
           ok: true,
-          version: '0.1.0',
+          version: PKG_VERSION,
           tts: { edge: fs.existsSync(edgeTtsPath) || pythonPath !== 'python3', voice: DEFAULT_VOICE, sapi: true, officialVoices: officialVoices() },
           asr: { available: Boolean(controller), ready: Boolean(catalog?.ready), provider: catalog?.providerId ?? null },
           sessions: sessions.size,
