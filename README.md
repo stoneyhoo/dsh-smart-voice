@@ -3,7 +3,7 @@
 DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + 语音下令执行工具。
 
 - 识别：复用 DSH 已有的本地 SenseVoice（`speechController.transcribe`），不上传音频。
-- 当前版本：**v0.2.1**（见 `package.json`）。
+- 当前版本：**v0.2.2**（见 `package.json`）。
 - 合成：优先官方 DeepSeek TTS（stella / tide，需 DSH 账号或 API Key）；额度不足或不可用时降级 Edge 神经语音（stella→晓晓、tide→云希，见文末降级映射）；最后回落 Windows SAPI 慧慧。
 - 大脑：就是你正在用的 DSH 会话——语音提问会作为用户消息进入最近有活动的会话，回答按句子边生成边朗读。
 - 打断：你一开口，正在播放的播报立刻停下。
