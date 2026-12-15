@@ -285,6 +285,7 @@
         }
         var vpName = '我'
         var vpSamples = 0
+        var vpEnrolled = false
         var vpThreshold = 0.55
         var vpStatus = el('div', { class: 'sub', text: '未注册' })
         var vpNameInput = el('input', { type: 'text', value: vpName, placeholder: '这是谁', style: 'flex:1;background:rgba(120,160,210,.1);border:1px solid rgba(120,160,210,.24);color:#dbe9ff;border-radius:8px;padding:4px 6px;font-size:12px' })
@@ -298,6 +299,8 @@
         var vpRecordBtn = el('button', { class: 'btn primary', text: '录一句' })
         var vpRedoBtn = el('button', { class: 'btn', text: '重录' })
         var vpSwapBtn = el('button', { class: 'btn danger', text: '换人' })
+        var vpEnrollBtn = el('button', { class: 'btn', text: '建模' })
+        vpEnrollBtn.onclick = function () { void voiceprintEnroll() }
         var vpGateBtn = el('button', { class: 'btn primary', text: '拦截: 开' })
         vpGateBtn.onclick = function () {
           state.voiceGate = !state.voiceGate
@@ -317,13 +320,13 @@
           setHint('声纹阈值：' + value)
         })
         function renderVoiceprint() {
-          vpStatus.textContent = vpSamples > 0 ? ('已录 ' + vpSamples + ' 段' + (vpSamples >= 3 ? '（可建模）' : '，建议 3 段')) : '未注册'
+          vpStatus.textContent = vpEnrolled ? ('已建模（' + vpSamples + ' 段）') : (vpSamples > 0 ? ('已录 ' + vpSamples + ' 段' + (vpSamples >= 3 ? '（点「建模」生成声纹）' : '，建议 3 段')) : '未注册')
           if (vpNameInput.value !== vpName) vpNameInput.value = vpName
         }
         var vpRows = [
           el('div', { class: 'srow' }, [el('label', { text: '声纹' }), vpStatus]),
           el('div', { class: 'srow' }, [el('label', { text: '是谁' }), vpNameInput]),
-          el('div', { class: 'srow' }, [el('label', { text: '样本' }), el('div', { class: 'btnrow', style: 'flex:1' }, [vpRecordBtn, vpRedoBtn, vpSwapBtn])]),
+          el('div', { class: 'srow' }, [el('label', { text: '样本' }), el('div', { class: 'btnrow', style: 'flex:1' }, [vpRecordBtn, vpRedoBtn, vpSwapBtn, vpEnrollBtn])]),
           el('div', { class: 'srow' }, [el('label', { text: '阈值' }), vpThresholdWrap]),
           el('div', { class: 'srow' }, [el('label', { text: '拦截' }), vpGateBtn]),
         ]
@@ -1584,8 +1587,24 @@
               if (Number.isFinite(data.profile.threshold)) vpThreshold = data.profile.threshold
             }
             vpSamples = data.samples || 0
+            vpEnrolled = Boolean(data.enrolled)
             renderVoiceprint()
           } catch (error) { /* voiceprint is optional */ }
+        }
+
+        async function voiceprintEnroll() {
+          if (vpSamples < 3) { setHint('先录满 3 段再建模'); return }
+          setHint('正在建模…')
+          try {
+            var response = await fetchWithTimeout(api('voiceprint/enroll'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }, 35000)
+            var data = await response.json()
+            if (!response.ok) throw new Error(data.error || ('enroll ' + response.status))
+            vpEnrolled = true
+            renderVoiceprint()
+            setHint('建模完成：' + data.dim + ' 维，' + data.samples + ' 段')
+          } catch (error) {
+            addBubble('err', '建模失败：' + String(error && error.message ? error.message : error))
+          }
         }
 
         // 识别器对专有名词/生造词很弱。纠错表由用户在设置里自己填（每行「错词=正词」），
@@ -1707,7 +1726,8 @@
           sentenceBuffer = ''
           if (state.inputMode === 'composer') {
             if (insertIntoComposer(text)) {
-              setHint('已填入输入框，确认后按回车发送')
+              setHint('已填入输入框（草稿），需要你按回车发送；想直接发就切「输入：直接问」')
+              addBubble('tip', '文字已放进输入框，还没发送——按回车才会发出去')
               return
             }
             addBubble('err', '没找到输入框，已改为直接发送')

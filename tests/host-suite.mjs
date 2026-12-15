@@ -132,6 +132,16 @@ check('terms endpoint returns an array', Array.isArray(tm.terms), JSON.stringify
 const dx = await fetch(base + '/voice/diagnostics').then((rr) => rr.json())
 check('diagnostics reports host state', Array.isArray(dx.ttsOrder) && dx.ttsOrder.length > 0 && dx.voiceprint && typeof dx.voiceprint.threshold === 'number', JSON.stringify(dx).slice(0, 160))
 
+// 声纹建模：本机已录满 3 段时，enroll 必须返回 192 维质心与相似度；样本不足则由 400 拒绝（见 README 说明）
+const vpList = await fetch(base + '/voice/voiceprint').then((rr) => rr.json())
+if (vpList.samples >= 3) {
+  let en0 = await post('/voice/voiceprint/enroll', {})
+  check('enroll builds a 192-dim centroid', en0.status === 200 && en0.value.enrolled === true && en0.value.dim === 192 && en0.value.samples >= 3, JSON.stringify(en0.value).slice(0, 160))
+} else {
+  let en0 = await post('/voice/voiceprint/enroll', {})
+  check('enroll without samples is refused', en0.status === 400 && en0.value.error === 'need-3-samples', JSON.stringify(en0.value))
+}
+
 let cl = await post('/voice/client-log', { stage: 'selftest', detail: { a: 1 } })
 h = await fetch(base + '/voice/health').then((rr) => rr.json())
 check('client-log recorded', cl.status === 200 && h.client?.stage === 'selftest' && JSON.stringify(h.client?.detail) === '{"a":1}', JSON.stringify(h.client))

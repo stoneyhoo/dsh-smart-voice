@@ -31,9 +31,41 @@ def embed(samples, rate):
     norm = np.linalg.norm(vector)
     return vector / norm if norm > 0 else vector
 
+def embedding_of_wav(raw):
+    with wave.open(io.BytesIO(raw), 'rb') as reader:
+        rate = reader.getframerate()
+        data = reader.readframes(reader.getnframes())
+    samples = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+    return embed(samples, rate)
+
 def handle(request):
+    global centroid
     if request.get('ping'):
         return {'id': request.get('id'), 'ready': True, 'enrolled': centroid is not None}
+    if request.get('enroll'):
+        # 用已录的几段样本求平均嵌入并归一化，写成质心；同时更新内存，免得重启 worker。
+        vectors = []
+        scores = []
+        for encoded in request.get('samples') or []:
+            vec = embedding_of_wav(base64.b64decode(encoded))
+            vectors.append(vec)
+        if not vectors:
+            return {'id': request.get('id'), 'error': 'no-samples'}
+        avg = np.mean(np.stack(vectors), axis=0)
+        norm = np.linalg.norm(avg)
+        if norm > 0:
+            avg = avg / norm
+        centroid = avg
+        for vec in vectors:
+            scores.append(round(float(np.dot(vec, centroid)), 4))
+        out = dict(profile) if isinstance(globals().get('profile'), dict) else {}
+        out['centroid'] = [float(x) for x in avg]
+        out['embeddingDim'] = int(avg.shape[0])
+        out['sampleCount'] = len(vectors)
+        out['enrolledAt'] = request.get('at') or ''
+        with open(PROFILE, 'w', encoding='utf-8') as fh:
+            json.dump(out, fh, ensure_ascii=False, indent=2)
+        return {'id': request.get('id'), 'enrolled': True, 'dim': int(avg.shape[0]), 'samples': len(vectors), 'scores': scores}
     if centroid is None:
         return {'id': request.get('id'), 'error': 'not-enrolled'}
     raw = base64.b64decode(request['wavBase64'])

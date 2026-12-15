@@ -568,6 +568,23 @@ function voiceprintScore(wavBase64, timeoutMs = 10_000) {
   })
 }
 
+function voiceprintEnroll(samples, timeoutMs = 30_000) {
+  let worker
+  try { worker = ensureVoiceprintWorker() } catch (error) { return Promise.resolve({ error: 'spawn-failed' }) }
+  const id = String(++vpSeq)
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { vpPending.delete(id); resolve({ error: 'timeout' }) }, timeoutMs)
+    vpPending.set(id, (row) => { clearTimeout(timer); resolve(row) })
+    try {
+      worker.stdin.write(JSON.stringify({ id, enroll: true, samples, at: new Date().toISOString() }) + '\n')
+    } catch (error) {
+      clearTimeout(timer)
+      vpPending.delete(id)
+      resolve({ error: 'write-failed' })
+    }
+  })
+}
+
 function writeLiveness() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true })
@@ -977,6 +994,18 @@ export function apply(ctx) {
         return
       }
 
+      if (route === 'voiceprint/enroll' && method === 'POST') {
+        const names = listVoiceprintSamples()
+        if (names.length < 3) { sendJson(res, 400, { error: 'need-3-samples', samples: names.length }); return }
+        const samples = names.map((name) => fs.readFileSync(path.join(VOICEPRINT_SAMPLES, name)).toString('base64'))
+        const row = await voiceprintEnroll(samples)
+        if (row.error) { note('voiceprint/enroll-failed', String(row.error)); sendJson(res, 500, { error: row.error }); return }
+        const profile = readVoiceprintProfile()
+        note('voiceprint/enroll', { dim: row.dim, samples: row.samples, scores: row.scores })
+        sendJson(res, 200, { enrolled: true, dim: row.dim, samples: row.samples, scores: row.scores, threshold: profile.threshold })
+        return
+      }
+
       if (route === 'voiceprint/reset' && method === 'POST') {
         const body = await readJson(req)
         ensureVoiceprintDirs()
@@ -984,6 +1013,8 @@ export function apply(ctx) {
         const profile = readVoiceprintProfile()
         const next = body && body.keepName === false ? { ...profile, name: '我', enrolledAt: null } : { ...profile, enrolledAt: null }
         writeVoiceprintProfile(next)
+        // worker 内存里还有旧质心，杀掉它以便下次校验时重新加载空 profile。
+        if (vpWorker) { try { vpWorker.kill() } catch (error) { /* ignore */ } vpWorker = null; vpReady = false }
         note('voiceprint/reset', { keepName: !(body && body.keepName === false) })
         sendJson(res, 200, { profile: next, samples: 0 })
         return
