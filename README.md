@@ -598,7 +598,7 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 
 - `voiceprint_worker.py` 新增 `enroll` 请求：把 3 段样本分别 embed → 求平均 → 归一化成 192 维质心，写回 `profile.json`（`centroid` / `embeddingDim` / `sampleCount` / `enrolledAt`），并把内存里的 `centroid` 更新，返回每段与质心的相似度 `scores`。
 - 宿主新增 `POST /voice/voiceprint/enroll`：样本不足 3 段返回 400 `need-3-samples`；成功返回 `{enrolled, dim, samples, scores, threshold}`。
-- 客户端设置面板「样本」行加 **建模** 按钮；`voiceprintEnroll()` 调上面的端点，成功后状态显示「**已建模（N 段）**」；未建模时显示「已录 N 段（点「建模」生成声纹）」。
+- 客户端设置面板「样本」行加 **建模** 按钮；`voiceprintEnroll()` 调上面的端点，成功后状态显示「**已建模（N 段）**」，按钮变成「**重建模**」（未建模时是「建模」）；未建模时状态显示「已录 N 段（点「建模」生成声纹）」。
 - `voiceprint/reset` 时会顺带 kill 掉 worker（它内存里还缓存着旧质心），下次校验会重新加载空 profile。
 
 实测（本机 3 段样本）：`dim=192, scores=[0.8929, 0.8932, 0.8837]`，profile 落盘 `embeddingDim=192, sampleCount=3`。

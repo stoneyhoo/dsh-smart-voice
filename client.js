@@ -321,6 +321,7 @@
         })
         function renderVoiceprint() {
           vpStatus.textContent = vpEnrolled ? ('已建模（' + vpSamples + ' 段）') : (vpSamples > 0 ? ('已录 ' + vpSamples + ' 段' + (vpSamples >= 3 ? '（点「建模」生成声纹）' : '，建议 3 段')) : '未注册')
+          if (vpEnrollBtn) vpEnrollBtn.textContent = vpEnrolled ? '重建模' : '建模'
           if (vpNameInput.value !== vpName) vpNameInput.value = vpName
         }
         var vpRows = [
