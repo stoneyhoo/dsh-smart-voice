@@ -261,6 +261,13 @@
             var data = await (await fetch(api('health'))).json()
             var voices = (data && data.tts && data.tts.officialVoices) || []
             for (var i = 0; i < voices.length; i += 1) appendVoiceOption(voices[i], '官方·' + voices[i])
+            // 语音识别来源提示：官方语音输入未启用 / 本地模型没下载时，明确告诉用户当前状态。
+            var asr = data && data.asr
+            if (asr && !asr.available) {
+              addBubble('tip', '语音识别不可用：官方「语音输入」Bundle 未启用（设置 → 插件 → 语音输入）')
+            } else if (asr && asr.engine === 'local-sensevoice' && !asr.localModelReady) {
+              addBubble('tip', '本地 SenseVoice 模型未下载：到 设置 → 插件 → 语音输入 下载本地模型；云端识别可用时不影响使用')
+            }
           } catch (error) { /* 官方 TTS 不可用就不加按钮 */ }
         }
 
@@ -818,6 +825,7 @@
             '音色 ' + state.voice + ' / 语速 ' + state.rate + '% / 模式 ' + state.broadcastMode,
             host && host.ttsOrder ? '合成顺序 ' + host.ttsOrder.join('>') : '宿主未响应',
             host && host.voiceprint ? '声纹 阈值' + host.voiceprint.threshold + ' 样本' + host.voiceprint.samples + ' 就绪' + (host.voiceprint.ready ? '是' : '否') : '',
+            host && host.asr ? ('识别 ' + (host.asr.available ? (host.asr.engine === 'local-sensevoice' ? '本地 SenseVoice（模型 ' + (host.asr.model || '未知') + '）' : '云端（' + (host.asr.provider || '默认') + '）') : '官方语音输入未启用')) + (host.asr.hint ? ' — ' + host.asr.hint : '') : '',
           ].filter(function (row) { return row })
           var text = lines.join(' | ')
           addBubble('tip', '自检：' + text)

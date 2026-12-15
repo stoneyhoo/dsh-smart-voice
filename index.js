@@ -805,6 +805,30 @@ export function apply(ctx) {
       route = url.pathname.replace(/^\/voice\/?/, '').replace(/\/$/, '')
       const method = (req.method ?? 'GET').toUpperCase()
 
+      const asrInfo = () => {
+        const controller = ctx.get('speechController')
+        let catalog = null
+        try { catalog = controller?.catalog?.() ?? null } catch (error) { note('health/catalog-failed', String(error)) }
+        const providers = Array.isArray(catalog?.providers) ? catalog.providers : []
+        const selected = providers.find((p) => p.id === catalog?.selection?.providerId) || providers[0] || null
+        const phase = selected?.preparation?.phase || (catalog?.ready ? 'ready' : 'unknown')
+        const local = Boolean(selected && selected.location === 'host-local')
+        const cloud = providers.some((p) => p.location === 'cloud')
+        const localReady = local && (phase === 'ready' || phase === 'standby')
+        return {
+          available: Boolean(controller),
+          ready: Boolean(catalog?.ready),
+          provider: catalog?.providerId ?? catalog?.selection?.providerId ?? null,
+          engine: local ? 'local-sensevoice' : (selected ? (selected.location || 'cloud') : null),
+          model: local ? phase : null,
+          cloudAvailable: cloud,
+          localModelReady: localReady,
+          providers: providers.map((p) => ({ id: p.id, location: p.location || null, phase: p.preparation?.phase || null })),
+          hint: !controller ? '官方「语音输入」Bundle 未启用：请到 设置 → 插件 → 语音输入 启用它。'
+            : (local && !localReady ? '本地 SenseVoice 模型未就绪：请到 设置 → 插件 → 语音输入 下载本地模型（云端识别若可用则不影响）。' : null),
+        }
+      }
+
       if (route === 'health' && method === 'GET') {
         const controller = ctx.get('speechController')
         let catalog = null
@@ -813,7 +837,7 @@ export function apply(ctx) {
           ok: true,
           version: PKG_VERSION,
           tts: { edge: fs.existsSync(edgeTtsPath) || pythonPath !== 'python3', voice: DEFAULT_VOICE, sapi: true, officialVoices: officialVoices() },
-          asr: { available: Boolean(controller), ready: Boolean(catalog?.ready), provider: catalog?.providerId ?? null },
+          asr: asrInfo(),
           sessions: sessions.size,
           client: lastClient,
           lastStatus,
@@ -1096,6 +1120,7 @@ export function apply(ctx) {
             ready: vpReady,
           },
           summarize: { provider: summarizerInfo.provider, model: summarizerInfo.model, lastError: summarizerInfo.lastError },
+          asr: asrInfo(),
         })
         return
       }

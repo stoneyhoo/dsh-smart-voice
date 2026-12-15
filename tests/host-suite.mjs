@@ -47,6 +47,7 @@ const post = async (path, body, raw) => {
 
 let h = await fetch(base + '/voice/health').then((r) => r.json())
 check('health ok', h.ok === true && h.asr.available === true, JSON.stringify(h.asr))
+check('health reports asr engine state', h.asr && typeof h.asr.engine !== 'undefined' && typeof h.asr.hint !== 'undefined', JSON.stringify(h.asr).slice(0, 120))
 
 agents.set('s1', { sessionId: 's1', title: '会话一', followup: (m) => seen.push({ id: 's1', m }) })
 agents.set('s2', { sessionId: 's2', followup: (m) => seen.push({ id: 's2', m }) })

@@ -14,7 +14,9 @@ DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + �
 
 ## 安装前提（缺一样装了也用不了）
 
-1. **官方「语音输入」Bundle 必须启用**（设置 → 插件 → 语音输入，实验性）：本插件靠它提供的 `speechController.transcribe` 做识别；没启用时 `/voice/asr` 返回 503 `asr-unavailable`，语音输入整条链路不可用。首次还要下载 SenseVoice 模型。
+1. **官方「语音输入」Bundle 必须启用**（设置 → 插件 → 语音输入，实验性）：本插件靠它提供的 `speechController.transcribe` 做识别；没启用时 `/voice/asr` 返回 503 `asr-unavailable`，语音输入整条链路不可用。
+   - **SenseVoice 本地模型**：不在本插件的安装包里，属于官方「语音输入」插件，需要时在 **设置 → 插件 → 语音输入 → 下载本地模型** 下载（缓存于 `~/.dsh/speech-to-text/sensevoice/models/sensevoice-onnx/`）。装了它 = 离线本地识别；没装但已登录 DeepSeek 账号/配置 API Key = 云端识别可用。
+   - 本插件会在**安装时**（`install.mjs` 末尾）和**面板启动时**检查这两项并明确提示：「官方语音输入已启用，本地 SenseVoice 模型已就绪」/「模型未下载，云端可用则不影响」/「官方语音输入未启用」。
 2. **Python 依赖** `edge_tts` / `sherpa_onnx` / `numpy`：`install.mjs` 会自检并自动 `pip install`；如果是通过插件管理器安装（没跑 install.mjs），需要手动补：`<DSH 内置 python> -m pip install edge-tts sherpa-onnx numpy`。缺 `edge_tts` 时合成退到 Windows SAPI（非 Windows 直接无语音）；缺 `sherpa_onnx` 时声纹校验降级放行（不会拦人）。
 3. **权限**：麦克风（首次会弹授权）。
 
@@ -610,3 +612,16 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 现在客户端提示改成：「已填入输入框（草稿），需要你按回车发送；想直接发就切「输入：直接问」」，并多弹一条气泡「文字已放进输入框，还没发送——按回车才会发出去」；README 三处统一为「只填草稿、不自动发送」，并说明想直接发用「输入：直接问」。
 
 回归：host-suite **32/32**（新增 `enroll builds a 192-dim centroid`，无样本时走 `enroll without samples is refused`）；split-suite 23/23。
+
+## 安装时检查官方语音输入 / SenseVoice 模型（已加）
+
+用户反馈：安装包不会安装也不会提示下载 SenseVoice 模型——包内只有声纹模型 campplus.onnx，install.mjs 只装 Python 依赖。SenseVoice 属于官方「语音输入」Bundle，通常首次使用本地识别时才弹下载；云端可用时不会弹。
+
+已补：
+
+- `install.mjs` 末尾 `reportVoiceInput()`：读 profile 的 `dsh.profile.bundles` 是否含 `@deepseek-ai/dsh-experimental-voice-input-bundle`，并检查 `~/.dsh/speech-to-text/sensevoice/models/sensevoice-onnx/model.int8.onnx`（或 model.onnx）。三种输出：未启用 Bundle → 打 ⚠ 并指路「设置 → 插件 → 语音输入」启用；已启用但未找到模型 → 打 ℹ 说明「云端识别可用则不影响，想离线请到插件页下载本地模型」；都就绪 → 打 ✓。
+- `/voice/health` 的 `asr` 字段扩成 `asrInfo()`：`{available, ready, provider, engine: 'local-sensevoice'|'cloud'|null, model: 本地模型 phase, cloudAvailable, localModelReady, providers[], hint}`；`/voice/diagnostics` 也带上 `asr`。
+- 客户端启动时（`loadOfficialVoices` 拉 health 后）若 `asr.available` 为 false 或本地模型未就绪，弹一条气泡提示；「自检」气泡里也会显示「识别 本地 SenseVoice（模型 ready）/ 云端（provider）」及 hint。
+- README「安装前提」补了 SenseVoice 模型缓存路径与安装时/启动时提示说明。
+
+回归：host-suite **33/33**（新增 `health reports asr engine state`），split-suite 23/23。

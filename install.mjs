@@ -11,6 +11,35 @@ const pnpmCli = process.env.DSH_PNPM_CLI ?? path.join(os.homedir(), '.dsh', 'dsh
 const NAME = 'dsh-smart-voice'
 const OLD_NAME = 'dsh-voice-assistant'
 
+// ---------- 官方「语音输入」与本地 SenseVoice 模型自检 ----------
+const VOICE_INPUT_BUNDLE = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+function reportVoiceInput() {
+  const profilePkg = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : {}
+  const bundles = profilePkg?.dsh?.profile?.bundles ?? []
+  const hasBundle = bundles.includes(VOICE_INPUT_BUNDLE)
+  // 本地 SenseVoice 模型由官方语音输入插件按需下载，缓存通常在 ~/.dsh/<dataRoot> 下。
+  const candidates = [
+    path.join(os.homedir(), '.dsh', 'speech-to-text', 'sensevoice', 'models', 'sensevoice-onnx', 'model.int8.onnx'),
+    path.join(os.homedir(), '.dsh', 'speech-to-text', 'sensevoice', 'models', 'sensevoice-onnx', 'model.onnx'),
+  ]
+  let modelFound = false
+  for (const file of candidates) { if (fs.existsSync(file)) { modelFound = true; break } }
+  if (!hasBundle) {
+    console.log('')
+    console.log('⚠ 官方「语音输入」Bundle 未启用（' + VOICE_INPUT_BUNDLE + '）。')
+    console.log('  本插件靠它提供的 speechController 做识别；没有它语音输入整条链路不可用。')
+    console.log('  请打开 DSH → 设置 → 插件 → 语音输入，启用它（首次使用本地识别时会在那里提示下载 SenseVoice 模型）。')
+  } else if (!modelFound) {
+    console.log('')
+    console.log('ℹ 官方「语音输入」已启用，但本地 SenseVoice 模型似乎还没下载。')
+    console.log('  如果云端识别可用（已登录 DeepSeek 账号或配置 API Key），语音输入可以直接用；')
+    console.log('  想用本地识别（离线、不上传音频）请到 DSH → 设置 → 插件 → 语音输入 → 下载本地模型。')
+  } else {
+    console.log('')
+    console.log('✓ 官方「语音输入」已启用，本地 SenseVoice 模型已就绪。')
+  }
+}
+
 // ---------- Python 依赖自检 ----------
 function findPython() {
   const explicit = process.env.VOICE_ASSISTANT_PYTHON
@@ -71,5 +100,6 @@ const code = await new Promise((resolve) => {
   child.on('close', resolve)
 })
 if (code !== 0) throw new Error(`pnpm install 失败（exit ${code}）`)
+reportVoiceInput()
 console.log('')
 console.log('安装完成：完全退出并重新打开 DeepSeek Harness，右下角会出现麦克风小球。')
