@@ -104,6 +104,62 @@ function findPython() {
 const pythonPath = findPython()
 const edgeTtsPath = path.join(path.dirname(pythonPath), 'Scripts', process.platform === 'win32' ? 'edge-tts.exe' : 'edge-tts')
 
+// 运行时自检 Python 依赖：DSH 更新 runtime Python 时曾清掉 edge_tts / sherpa_onnx，
+// 导致 TTS / 声纹 worker 一启动就退出。这里在宿主启动时后台探一次，缺了就尝试补装。
+const PY_PACKAGES = { edge_tts: 'edge-tts', sherpa_onnx: 'sherpa-onnx', numpy: 'numpy' }
+let pythonDeps = { ok: null, missing: [], installing: false, lastError: null, at: 0 }
+let pythonDepsPromise = null
+
+function pythonDepsState() {
+  return { ok: pythonDeps.ok, missing: pythonDeps.missing.slice(), installing: pythonDeps.installing, lastError: pythonDeps.lastError, at: pythonDeps.at }
+}
+
+function probePythonDeps() {
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = spawn(pythonPath, ['-c', "import importlib.util as u; print(','.join(m for m in ['edge_tts','sherpa_onnx','numpy'] if not u.find_spec(m)))"], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (error) { resolve(null); return }
+    let out = ''
+    const timer = setTimeout(() => { try { child.kill() } catch (error) { /* ignore */ } resolve(null) }, 15000)
+    child.stdout.on('data', (c) => { out += String(c) })
+    child.on('error', () => { clearTimeout(timer); resolve(null) })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (code !== 0) { resolve(null); return }
+      resolve(out.trim().split(',').filter(Boolean))
+    })
+  })
+}
+
+async function ensurePythonDeps() {
+  if (pythonDepsPromise) return pythonDepsPromise
+  pythonDepsPromise = (async () => {
+    const missing = await probePythonDeps()
+    pythonDeps.at = Date.now()
+    if (missing === null) { pythonDeps.lastError = 'probe-failed'; return }
+    pythonDeps.missing = missing
+    pythonDeps.ok = missing.length === 0
+    if (!missing.length) { pythonDeps.lastError = null; return }
+    note('python/deps-missing', missing.join(','))
+    if (process.env.VOICE_ASSISTANT_NO_PIP === '1') return
+    pythonDeps.installing = true
+    try {
+      await run(pythonPath, ['-m', 'pip', 'install', ...missing.map((m) => PY_PACKAGES[m] || m)], 180000)
+      const again = await probePythonDeps()
+      if (again) { pythonDeps.missing = again; pythonDeps.ok = again.length === 0 }
+      note('python/deps-installed', { missing, still: pythonDeps.missing })
+    } catch (error) {
+      pythonDeps.lastError = String(error).slice(0, 300)
+      note('python/deps-install-failed', pythonDeps.lastError)
+    } finally {
+      pythonDeps.installing = false
+      pythonDeps.at = Date.now()
+    }
+  })().finally(() => { pythonDepsPromise = null })
+  return pythonDepsPromise
+}
+
 async function synthesizeEdge(text, voice, rate = 0) {
   const media = path.join(os.tmpdir(), `voice-${randomUUID()}.mp3`)
   try {
@@ -719,6 +775,7 @@ export function apply(ctx) {
     try { return ctx.agents } catch (error) { return null }
   })()
   note('host/apply', { pythonPath, edgeTts: fs.existsSync(edgeTtsPath) })
+  void ensurePythonDeps()
 
   const trackAgent = (agent) => {
     const sessionId = sessionIdOf(agent)
@@ -883,6 +940,7 @@ export function apply(ctx) {
           version: PKG_VERSION,
           tts: { edge: fs.existsSync(edgeTtsPath) || pythonPath !== 'python3', voice: DEFAULT_VOICE, sapi: true, officialVoices: officialVoices() },
           asr: asrInfo(),
+          python: pythonDepsState(),
           sessions: sessions.size,
           client: lastClient,
           lastStatus,
@@ -1166,6 +1224,7 @@ export function apply(ctx) {
           },
           summarize: { provider: summarizerInfo.provider, model: summarizerInfo.model, lastError: summarizerInfo.lastError },
           asr: asrInfo(),
+          python: pythonDepsState(),
         })
         return
       }

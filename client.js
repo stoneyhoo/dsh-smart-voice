@@ -268,6 +268,10 @@
             } else if (asr && asr.engine === 'local-sensevoice' && !asr.localModelReady) {
               addBubble('tip', '本地 SenseVoice 模型未下载：到 设置 → 插件 → 语音输入 下载本地模型；云端识别可用时不影响使用')
             }
+            var py = data && data.python
+            if (py && py.ok === false && py.missing && py.missing.length) {
+              addBubble('tip', 'Python 依赖缺失：' + py.missing.join('、') + (py.installing ? '（正在自动安装…）' : '（正在尝试自动安装，失败请重跑 install.mjs）'))
+            }
           } catch (error) { /* 官方 TTS 不可用就不加按钮 */ }
         }
 
@@ -826,6 +830,7 @@
             host && host.ttsOrder ? '合成顺序 ' + host.ttsOrder.join('>') : '宿主未响应',
             host && host.voiceprint ? '声纹 阈值' + host.voiceprint.threshold + ' 样本' + host.voiceprint.samples + ' 就绪' + (host.voiceprint.ready ? '是' : '否') : '',
             host && host.asr ? ('识别 ' + (host.asr.available ? (host.asr.engine === 'local-sensevoice' ? '本地 SenseVoice（模型 ' + (host.asr.model || '未知') + '）' : '云端（' + (host.asr.provider || '默认') + '）') : '官方语音输入未启用')) + (host.asr.hint ? ' — ' + host.asr.hint : '') : '',
+            host && host.python ? (host.python.ok ? 'Python 依赖 齐全' : ('Python 缺失 ' + (host.python.missing || []).join('、') + (host.python.installing ? '（安装中）' : ''))) : '',
           ].filter(function (row) { return row })
           var text = lines.join(' | ')
           addBubble('tip', '自检：' + text)

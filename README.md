@@ -3,7 +3,7 @@
 DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + 语音下令执行工具。
 
 - 识别：复用 DSH 已有的本地 SenseVoice（`speechController.transcribe`），不上传音频。
-- 当前版本：**v0.2.4**（见 `package.json`）。
+- 当前版本：**v0.2.5**（见 `package.json`）。
 - 合成：优先官方 DeepSeek TTS（stella / tide，需 DSH 账号或 API Key）；额度不足或不可用时降级 Edge 神经语音（stella→晓晓、tide→云希，见文末降级映射）；最后回落 Windows SAPI 慧慧。
 - 大脑：就是你正在用的 DSH 会话——语音提问会作为用户消息进入最近有活动的会话，回答按句子边生成边朗读。
 - 打断：你一开口，正在播放的播报立刻停下。
@@ -639,3 +639,14 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 - 声纹 `enroll` 的写入也走同一套保护。
 
 以后 DSH 更新 runtime Python 若再清掉 pip 包，重跑插件的 `install.mjs`（或对 runtime Python `pip install edge-tts sherpa-onnx numpy`）即可。
+
+
+## 0.2.5：运行时 Python 依赖自检 + 自动补装
+
+0.2.4 解决了 worker 断管把 DSH 带崩的问题；这一版解决根因——**DSH 更新 runtime Python 时可能清掉 pip 包**（此前 12-16 的更新就清掉了 edge_tts / sherpa_onnx），不再等用户手动重跑 install.mjs。
+
+- 宿主 `apply()` 启动时后台探一次 `edge_tts` / `sherpa_onnx` / `numpy` 是否可 import（`importlib.util.find_spec`），结果记在内存并暴露在 `/voice/health` 的 `python` 字段与 `/voice/diagnostics`。
+- 缺包时自动执行 `python -m pip install` 补装（可用 `VOICE_ASSISTANT_NO_PIP=1` 关闭），装完再探一次；日志记 `python/deps-missing` / `python/deps-installed` / `python/deps-install-failed`。
+- 客户端启动拉 health 时若 `python.ok === false`，弹胶囊提示「Python 依赖缺失：…（正在自动安装…）」，自检口令里也显示 `Python 依赖 齐全 / 缺失 …`。
+
+回归：host-suite **34/34**（新增 `health reports python deps state`）；split-suite 23/23。
