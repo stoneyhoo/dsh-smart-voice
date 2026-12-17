@@ -3,7 +3,7 @@
 DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + 语音下令执行工具。
 
 - 识别：复用 DSH 已有的本地 SenseVoice（`speechController.transcribe`），不上传音频。
-- 当前版本：**v0.2.3**（见 `package.json`）。
+- 当前版本：**v0.2.4**（见 `package.json`）。
 - 合成：优先官方 DeepSeek TTS（stella / tide，需 DSH 账号或 API Key）；额度不足或不可用时降级 Edge 神经语音（stella→晓晓、tide→云希，见文末降级映射）；最后回落 Windows SAPI 慧慧。
 - 大脑：就是你正在用的 DSH 会话——语音提问会作为用户消息进入最近有活动的会话，回答按句子边生成边朗读。
 - 打断：你一开口，正在播放的播报立刻停下。
@@ -625,3 +625,17 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 - README「安装前提」补了 SenseVoice 模型缓存路径与安装时/启动时提示说明。
 
 回归：host-suite **33/33**（新增 `health reports asr engine state`），split-suite 23/23。
+
+## 0.2.4：worker 管道错误加固（修 DSH 被语音助手带崩）
+
+现象：DSH 启动时报 `dsh: fatal uncaught exception: Error: write EOF`（errno -4095），host 退出码 1，桌面端随即重启。
+
+根因：DSH 自带 runtime Python 更新后 `edge_tts` / `sherpa_onnx` 被清掉 → `tts_worker.py` / `voiceprint_worker.py` 一启动就 `ModuleNotFoundError` 退出 → 宿主随后向已断开的 `stdin` 写入大块数据（WAV base64）→ 产生异步 `EOF` 错误；Node 对没有监听器的 stream error 当作未捕获异常，直接干掉了整个 host 进程。
+
+加固：
+- `ensureTtsWorker()` / `ensureVoiceprintWorker()` 里给 `worker.stdin` 注册 `error` 监听（`tts/worker-stdin-failed` / `voiceprint/worker-write-failed`），断管时只把该次 pending 请求按 `write-failed` resolve，并把 worker 引用置空，下一次会自动重启 worker；
+- 给 `worker` 本身加 `error` 监听；`exit` 时用 `failPendingWorker(...)` 一次性清空 pending；
+- 所有 `stdin.write(...)` 都带写入回调，出错时只结束该次请求；
+- 声纹 `enroll` 的写入也走同一套保护。
+
+以后 DSH 更新 runtime Python 若再清掉 pip 包，重跑插件的 `install.mjs`（或对 runtime Python `pip install edge-tts sherpa-onnx numpy`）即可。

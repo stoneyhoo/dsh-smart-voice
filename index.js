@@ -464,16 +464,22 @@ let ttsWorker = null
 let ttsSeq = 0
 const ttsPending = new Map()
 
+// Resolve every queued request when a worker dies. Each entry resolves one Promise.
+function failPendingWorker(pending, code) {
+  for (const [key, resolve] of [...pending]) { pending.delete(key); resolve({ error: code }) }
+}
+
 function ensureTtsWorker() {
   if (ttsWorker && !ttsWorker.killed && ttsWorker.exitCode === null) return ttsWorker
-  ttsWorker = spawn(process.env.VOICE_TTS_PYTHON || pythonPath, [path.join(HERE, 'tts_worker.py')], {
+  const worker = spawn(process.env.VOICE_TTS_PYTHON || pythonPath, [path.join(HERE, 'tts_worker.py')], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
   })
+  ttsWorker = worker
   let buffer = ''
-  ttsWorker.stdout.setEncoding('utf8')
-  ttsWorker.stdout.on('data', (chunk) => {
+  worker.stdout.setEncoding('utf8')
+  worker.stdout.on('data', (chunk) => {
     buffer += chunk
     let index = buffer.indexOf('\n')
     while (index >= 0) {
@@ -488,12 +494,25 @@ function ensureTtsWorker() {
       } catch (error) { note('tts/worker-parse-failed', String(error)) }
     }
   })
-  ttsWorker.stderr.on('data', () => {})
-  ttsWorker.on('exit', () => {
-    ttsWorker = null
-    for (const [key, resolve] of ttsPending) { ttsPending.delete(key); resolve({ error: 'worker-exited' }) }
+  worker.stderr.on('data', () => {})
+  // A worker that died (for example on an import error) leaves its stdin pipe
+  // broken. Without an 'error' listener the next large write emits an unhandled
+  // write EOF error and takes the whole DSH host process down.
+  worker.stdin.on('error', (error) => {
+    note('tts/worker-stdin-failed', String(error))
+    if (ttsWorker === worker) ttsWorker = null
+    failPendingWorker(ttsPending, 'worker-stdin-failed')
   })
-  return ttsWorker
+  worker.on('error', (error) => {
+    note('tts/worker-error', String(error))
+    if (ttsWorker === worker) ttsWorker = null
+    failPendingWorker(ttsPending, 'worker-error')
+  })
+  worker.on('exit', () => {
+    if (ttsWorker === worker) ttsWorker = null
+    failPendingWorker(ttsPending, 'worker-exited')
+  })
+  return worker
 }
 
 function ttsViaWorker(text, voice, rate, timeoutMs = 25000) {
@@ -503,8 +522,13 @@ function ttsViaWorker(text, voice, rate, timeoutMs = 25000) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { ttsPending.delete(id); resolve({ error: 'timeout' }) }, timeoutMs)
     ttsPending.set(id, (row) => { clearTimeout(timer); resolve(row) })
+    const done = (error) => {
+      if (!error) return
+      note('tts/worker-write-failed', String(error))
+      if (ttsPending.delete(id)) { clearTimeout(timer); resolve({ error: 'write-failed' }) }
+    }
     try {
-      worker.stdin.write(JSON.stringify({ id, text, voice, rate: (rate >= 0 ? '+' : '') + rate + '%' }) + '\n')
+      worker.stdin.write(JSON.stringify({ id, text, voice, rate: (rate >= 0 ? '+' : '') + rate + '%' }) + '\n', done)
     } catch (error) {
       clearTimeout(timer)
       ttsPending.delete(id)
@@ -519,14 +543,16 @@ const vpPending = new Map()
 
 function ensureVoiceprintWorker() {
   if (vpWorker && !vpWorker.killed && vpWorker.exitCode === null) return vpWorker
-  vpWorker = spawn(pythonPath, [path.join(HERE, 'voiceprint_worker.py')], {
+  const worker = spawn(pythonPath, [path.join(HERE, 'voiceprint_worker.py')], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
   })
+  vpWorker = worker
+  vpReady = false
   let buffer = ''
-  vpWorker.stdout.setEncoding('utf8')
-  vpWorker.stdout.on('data', (chunk) => {
+  worker.stdout.setEncoding('utf8')
+  worker.stdout.on('data', (chunk) => {
     buffer += chunk
     let index = buffer.indexOf('\n')
     while (index >= 0) {
@@ -541,14 +567,23 @@ function ensureVoiceprintWorker() {
       } catch (error) { note('voiceprint/parse-failed', String(error)) }
     }
   })
-  vpWorker.stderr.setEncoding('utf8')
-  vpWorker.stderr.on('data', (chunk) => { if (String(chunk).includes('ready')) vpReady = true })
-  vpWorker.on('exit', () => {
-    vpWorker = null
-    vpReady = false
-    for (const [key, resolve] of vpPending) { vpPending.delete(key); resolve({ error: 'worker-exited' }) }
+  worker.stderr.setEncoding('utf8')
+  worker.stderr.on('data', (chunk) => { if (String(chunk).includes('ready')) vpReady = true })
+  worker.stdin.on('error', (error) => {
+    note('voiceprint/worker-stdin-failed', String(error))
+    if (vpWorker === worker) { vpWorker = null; vpReady = false }
+    failPendingWorker(vpPending, 'worker-stdin-failed')
   })
-  return vpWorker
+  worker.on('error', (error) => {
+    note('voiceprint/worker-error', String(error))
+    if (vpWorker === worker) { vpWorker = null; vpReady = false }
+    failPendingWorker(vpPending, 'worker-error')
+  })
+  worker.on('exit', () => {
+    if (vpWorker === worker) { vpWorker = null; vpReady = false }
+    failPendingWorker(vpPending, 'worker-exited')
+  })
+  return worker
 }
 
 function voiceprintScore(wavBase64, timeoutMs = 10_000) {
@@ -558,8 +593,13 @@ function voiceprintScore(wavBase64, timeoutMs = 10_000) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { vpPending.delete(id); resolve({ error: 'timeout' }) }, timeoutMs)
     vpPending.set(id, (row) => { clearTimeout(timer); resolve(row) })
+    const done = (error) => {
+      if (!error) return
+      note('voiceprint/worker-write-failed', String(error))
+      if (vpPending.delete(id)) { clearTimeout(timer); resolve({ error: 'write-failed' }) }
+    }
     try {
-      worker.stdin.write(JSON.stringify({ id, wavBase64 }) + '\n')
+      worker.stdin.write(JSON.stringify({ id, wavBase64 }) + '\n', done)
     } catch (error) {
       clearTimeout(timer)
       vpPending.delete(id)
@@ -575,8 +615,13 @@ function voiceprintEnroll(samples, timeoutMs = 30_000) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { vpPending.delete(id); resolve({ error: 'timeout' }) }, timeoutMs)
     vpPending.set(id, (row) => { clearTimeout(timer); resolve(row) })
+    const done = (error) => {
+      if (!error) return
+      note('voiceprint/worker-write-failed', String(error))
+      if (vpPending.delete(id)) { clearTimeout(timer); resolve({ error: 'write-failed' }) }
+    }
     try {
-      worker.stdin.write(JSON.stringify({ id, enroll: true, samples, at: new Date().toISOString() }) + '\n')
+      worker.stdin.write(JSON.stringify({ id, enroll: true, samples, at: new Date().toISOString() }) + '\n', done)
     } catch (error) {
       clearTimeout(timer)
       vpPending.delete(id)
