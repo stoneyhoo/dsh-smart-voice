@@ -3,14 +3,14 @@
 DSH 的本地语音助手：免唤醒连续语音对话 + 任务实时播报 + 语音下令执行工具。
 
 - 识别：复用 DSH 已有的本地 SenseVoice（`speechController.transcribe`），不上传音频。
-- 当前版本：**v0.2.5**（见 `package.json`）。
+- 当前版本：**v0.2.6**（见 `package.json`）。
 - 合成：优先官方 DeepSeek TTS（stella / tide，需 DSH 账号或 API Key）；额度不足或不可用时降级 Edge 神经语音（stella→晓晓、tide→云希，见文末降级映射）；最后回落 Windows SAPI 慧慧。
 - 大脑：就是你正在用的 DSH 会话——语音提问会作为用户消息进入最近有活动的会话，回答按句子边生成边朗读。
 - 打断：你一开口，正在播放的播报立刻停下。
 
 ## 兼容性
 
-- 需要 DeepSeek Harness **0.3.0-rc.2 或更高（0.3.x）**：`package.json` 里声明了 `"engines": { "dsh": "^0.3.0-rc.2" }`，DSH 插件管理器按它做版本校验（不满足会拒绝安装/启用）。
+- 需要 DeepSeek Harness **0.4.0-rc.1 或更高**：`package.json` 里声明了 `"engines": { "dsh": ">=0.4.0-rc.1" }`（开区间，后续 DSH 版本无需再改适配声明，DSH 插件管理器按它做版本校验；不满足会拒绝安装/启用）。
 
 ## 安装前提（缺一样装了也用不了）
 
@@ -650,3 +650,11 @@ cordis 的服务访问需要显式声明依赖。插件原来只 `inject: ['webS
 - 客户端启动拉 health 时若 `python.ok === false`，弹胶囊提示「Python 依赖缺失：…（正在自动安装…）」，自检口令里也显示 `Python 依赖 齐全 / 缺失 …`。
 
 回归：host-suite **34/34**（新增 `health reports python deps state`）；split-suite 23/23。
+
+
+## 0.2.6：适配 DSH 0.4.0-rc.1；engines.dsh 改成下不封顶
+
+- DSH 升级到 **0.4.0-rc.1** 后，`engines.dsh: ^0.3.0-rc.2` 被判定为 `incompatible-version`，插件被拒绝启用。
+- `package.json` 的 `engines.dsh` 改为 **`>=0.4.0-rc.1`**：DSH 兼容性判断用的是 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`（`@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`），开区间会放行 0.4.0-rc.2、0.4.0、0.5.0-rc.1、1.0.0 等后续版本，不用每次升级 DSH 都重新发一版适配。
+- 已在 0.4.0-rc.1 上实测：bundle 重新启用后 `include:voice-assistant` 为 `active`，客户端挂载、SSE 连接、增量接收、`summarize/engine`（`deepseek-flash`）、`speak/queued` 均正常。
+- 回归：host-suite **34/34**、split-suite **23/23**。
